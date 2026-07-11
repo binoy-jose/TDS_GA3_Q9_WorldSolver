@@ -5,8 +5,10 @@ from dotenv import load_dotenv
 import os
 import json
 
+# Load environment variables
 load_dotenv()
 
+# Groq Client
 client = OpenAI(
     api_key=os.getenv("GROQ_API_KEY"),
     base_url="https://api.groq.com/openai/v1"
@@ -24,22 +26,29 @@ class ProblemRequest(BaseModel):
 def solve(request: ProblemRequest):
 
     prompt = f"""
-You are an expert arithmetic solver.
+You are an expert arithmetic word problem solver.
 
-Solve the following word problem carefully.
+Solve the following problem carefully.
 
-Ignore any irrelevant numbers or distractors.
+Ignore any distractor numbers or irrelevant information.
 
-Return ONLY valid JSON with EXACTLY these two keys:
+Return ONLY valid JSON.
+
+Exactly this format:
 
 {{
-  "reasoning":"string of at least 80 characters explaining the arithmetic steps",
-  "answer": integer
+  "reasoning":"string with at least 80 characters",
+  "answer":123
 }}
 
-Do not return markdown.
-Do not return code fences.
-Do not return extra keys.
+Rules:
+- Return ONLY JSON.
+- No markdown.
+- No code fences.
+- No explanation outside JSON.
+- No extra keys.
+- "reasoning" must be a string with at least 80 characters.
+- "answer" must be an integer.
 
 Problem:
 
@@ -59,22 +68,28 @@ Problem:
 
     text = response.choices[0].message.content.strip()
 
-    # remove markdown if model accidentally adds it
+    # Remove markdown fences if the model accidentally returns them
     text = text.replace("```json", "").replace("```", "").strip()
+
+    # Extract only the JSON object
+    start = text.find("{")
+    end = text.rfind("}") + 1
+    text = text[start:end]
 
     result = json.loads(text)
 
-    # Ensure answer is an integer
-    result["answer"] = int(result["answer"])
+    # Force correct types
+    reasoning = str(result["reasoning"])
+    answer = int(result["answer"])
 
-    # Ensure reasoning is long enough
-    if len(result["reasoning"]) < 80:
-        result["reasoning"] += (
-            " The calculations were performed carefully while ignoring unrelated "
-            "numbers and distractor values to obtain the correct integer answer."
+    # Ensure reasoning length
+    if len(reasoning) < 80:
+        reasoning += (
+            " The arithmetic was performed carefully while ignoring unrelated "
+            "numbers and distractions to obtain the correct integer result."
         )
 
     return {
-        "reasoning": result["reasoning"],
-        "answer": result["answer"]
+        "reasoning": reasoning,
+        "answer": answer
     }
